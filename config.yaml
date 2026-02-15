@@ -1,0 +1,22 @@
+# Code Evaluator Configuration
+# This file documents default settings. Actual config is in code via EvaluationConfig.
+
+# API provider: Uses z.ai API (set ANTHROPIC_AUTH_TOKEN in .env)
+
+models:
+  default: "glm-4.7"
+  api_base: "https://api.z.ai/api/anthropic"
+  api_key_env: "ANTHROPIC_AUTH_TOKEN"
+
+evaluation:
+  threshold: 7.0
+  max_iterations: 5
+  temperature: 0.3
+
+  # Dimension weights (must sum to 1.0)
+  dimensions:
+    correctness: 0.30      # Functional correctness and edge cases
+    style: 0.15           # PEP 8 compliance, formatting
+    security: 0.25        # Security vulnerabilities
+    performance: 0.15     # Algorithmic efficiency
+    maintainability: 0.15  # Code readability and structure
