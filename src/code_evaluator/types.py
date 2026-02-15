@@ -25,12 +25,10 @@ class EvaluationResult(BaseModel):
     )
     passed: bool = Field(description="Whether the code meets the threshold")
     dimensions: dict[str, float] = Field(
-        default_factory=dict,
-        description="Scores per dimension (name -> score)"
+        default_factory=dict, description="Scores per dimension (name -> score)"
     )
     dimension_details: list[DimensionScore] = Field(
-        default_factory=list,
-        description="Detailed scores and feedback per dimension"
+        default_factory=list, description="Detailed scores and feedback per dimension"
     )
     raw_response: str | None = Field(default=None, description="Raw LLM response for debugging")
 
@@ -62,8 +60,7 @@ class RefinementResult(BaseModel):
     final_score: float = Field(description="Final score after refinement")
     iterations: int = Field(description="Number of iterations performed")
     history: list[IterationHistory] = Field(
-        default_factory=list,
-        description="Full history of all iterations"
+        default_factory=list, description="Full history of all iterations"
     )
     converged: bool = Field(description="Whether refinement converged to threshold")
     feedback: str = Field(description="Summary of the refinement process")
@@ -74,16 +71,12 @@ class EvaluationConfig(BaseModel):
 
     threshold: float = Field(default=7.0, ge=0.0, le=10.0, description="Passing threshold score")
     model: str = Field(default="glm-4.7", description="Model to use for evaluation")
-    api_base: str | None = Field(
-        default=None, description="Custom API base URL"
-    )
+    api_base: str | None = Field(default=None, description="Custom API base URL")
     api_key_env: str = Field(
         default="ANTHROPIC_AUTH_TOKEN",
         description="Environment variable for API key",
     )
-    max_iterations: int = Field(
-        default=5, ge=1, description="Maximum iterations for refinement"
-    )
+    max_iterations: int = Field(default=5, ge=1, description="Maximum iterations for refinement")
     temperature: float = Field(
         default=0.3, ge=0.0, le=1.0, description="Temperature for generation"
     )
@@ -97,7 +90,7 @@ class EvaluationConfig(BaseModel):
             "performance": 0.15,
             "maintainability": 0.15,
         },
-        description="Weight for each dimension (must sum to 1.0)"
+        description="Weight for each dimension (must sum to 1.0)",
     )
 
     def model_post_init(self, __context: Any) -> None:  # noqa: ANN401
