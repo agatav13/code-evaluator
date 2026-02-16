@@ -38,25 +38,19 @@ def find_config_file() -> Path | None:
 
 def load_config(
     *,
-    model: str | None = None,
     threshold: float | None = None,
-    api_base: str | None = None,
     max_iterations: int | None = None,
-    temperature: float | None = None,
 ) -> EvaluationConfig:
-    """Load configuration with proper precedence.
+    """Load configuration from config.yaml file.
 
     Priority (highest to lowest):
-    1. Explicit arguments (from CLI or function call)
+    1. Explicit arguments (from CLI)
     2. config.yaml file (if exists)
     3. Python defaults (EvaluationConfig defaults)
 
     Args:
-        model: Override model from CLI/function
-        threshold: Override threshold from CLI/function
-        api_base: Override API base from CLI/function
-        max_iterations: Override max iterations from CLI/function
-        temperature: Override temperature from CLI/function
+        threshold: Override threshold from CLI
+        max_iterations: Override max iterations from CLI
 
     Returns:
         EvaluationConfig with all settings applied
@@ -104,17 +98,11 @@ def load_config(
             # Config file error, use defaults
             print(f"Warning: Could not load config file: {e}")
 
-    # Apply CLI/function overrides (highest priority)
-    if model is not None:
-        config_values["model"] = model
+    # Apply CLI overrides (highest priority)
     if threshold is not None:
         config_values["threshold"] = threshold
-    if api_base is not None:
-        config_values["api_base"] = api_base
     if max_iterations is not None:
         config_values["max_iterations"] = max_iterations
-    if temperature is not None:
-        config_values["temperature"] = temperature
 
     # Create config with merged values
     try:

@@ -65,8 +65,17 @@ code-eval --context "This is a CLI tool for processing user data"
 ### Refine Code (Iterative Improvement)
 
 ```bash
-code-eval refine -f my_script.py
-code-eval refine -f my_script.py --max-iterations 3
+# Refine a single file
+code-eval file.py --refine
+
+# Refine all files in a directory
+code-eval src/ --refine
+
+# With max iterations for refinement
+code-eval file.py --refine --max-iterations 3
+
+# With context and custom threshold
+code-eval file.py --refine --context "API endpoint" --threshold 8.0
 ```
 
 ## CLI Reference
@@ -81,9 +90,7 @@ Evaluate a file or directory.
 | `-c, --context` | Additional context, requirements, or constraints |
 | `--refine` | Iteratively refine code instead of just evaluating |
 | `--max-iterations` | Maximum refinement iterations (default: 5) |
-| `--model` | Model to use (default: from config or glm-4.7) |
 | `--threshold` | Passing score threshold (default: from config or 7.0) |
-| `--api-base` | Custom API base URL |
 
 ## Evaluation Dimensions
 
