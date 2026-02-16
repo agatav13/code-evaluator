@@ -112,18 +112,21 @@ def evaluate_path(
                 context=context,
                 max_iterations=max_iterations,
             )
+
+            # Write improved code back to file
+            path.write_text(result.final_code)
+
             console.print(
                 Panel(
                     f"[bold]Improved from {result.initial_score:.1f} to "
                     f"{result.final_score:.1f}[/bold]\n"
                     f"Iterations: {result.iterations}\n"
-                    f"Converged: {result.converged}",
+                    f"Converged: {result.converged}\n"
+                    f"[green]✓ Changes written to {path}[/green]",
                     title="Refinement Result",
                     title_align="left",
                 )
             )
-            console.print("\n[bold]Final Code:[/bold]")
-            console.print(Panel(result.final_code, title="Improved Code", title_align="left"))
             return 0 if result.converged else 1
         else:
             result = evaluator.evaluate(code=code, context=context)
@@ -156,6 +159,8 @@ def evaluate_path(
                         context=context,
                         max_iterations=max_iterations,
                     )
+                    # Write improved code back to file
+                    file_path.write_text(result.final_code)
                     results.append((file_path, result))
                 except Exception as e:
                     console.print(f"[red]Error refining {file_path}: {e}[/red]")
@@ -294,7 +299,7 @@ def main() -> int:
         "--threshold",
         type=float,
         default=None,
-        help="Passing score threshold (default: from config or 7.0)",
+        help="Passing score threshold (default: from config or 8.0)",
     )
 
     args = parser.parse_args()

@@ -9,7 +9,7 @@ models:
   api_key_env: "ANTHROPIC_AUTH_TOKEN"
 
 evaluation:
-  threshold: 7.0
+  threshold: 8.0
   max_iterations: 5
   temperature: 0.3
 

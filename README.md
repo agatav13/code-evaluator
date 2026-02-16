@@ -90,7 +90,7 @@ Evaluate a file or directory.
 | `-c, --context` | Additional context, requirements, or constraints |
 | `--refine` | Iteratively refine code instead of just evaluating |
 | `--max-iterations` | Maximum refinement iterations (default: 5) |
-| `--threshold` | Passing score threshold (default: from config or 7.0) |
+| `--threshold` | Passing score threshold (default: from config or 8.0) |
 
 ## Evaluation Dimensions
 
@@ -112,7 +112,7 @@ models:
   api_base: "https://api.z.ai/api/anthropic"
 
 evaluation:
-  threshold: 7.0        # Passing score
+  threshold: 8.0        # Passing score
   max_iterations: 5
   temperature: 0.3
 

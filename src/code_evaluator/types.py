@@ -69,7 +69,7 @@ class RefinementResult(BaseModel):
 class EvaluationConfig(BaseModel):
     """Configuration for code evaluation."""
 
-    threshold: float = Field(default=7.0, ge=0.0, le=10.0, description="Passing threshold score")
+    threshold: float = Field(default=8.0, ge=0.0, le=10.0, description="Passing threshold score")
     model: str = Field(default="glm-4.7", description="Model to use for evaluation")
     api_base: str | None = Field(default=None, description="Custom API base URL")
     api_key_env: str = Field(
