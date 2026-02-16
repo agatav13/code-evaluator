@@ -103,10 +103,5 @@ class EvaluationConfig(BaseModel):
 class CodeContext(BaseModel):
     """Context information for code evaluation."""
 
-    requirements: str = Field(default="", description="What the code should do")
     context: str = Field(default="", description="Additional context about the code")
-    constraints: list[str] = Field(
-        default_factory=list,
-        description="Specific constraints or requirements",
-    )
     language: str = Field(default="python", description="Programming language")

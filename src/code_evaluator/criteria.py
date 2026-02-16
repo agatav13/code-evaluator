@@ -2,7 +2,7 @@
 
 # Python-specific evaluation dimensions with descriptions
 DIMENSION_DESCRIPTIONS: dict[str, str] = {
-    "correctness": """Does the code correctly implement the requirements?
+    "correctness": """Does the code correctly implement the intended functionality?
     - Functional correctness: Does it do what it's supposed to do?
     - Edge cases: Does it handle empty inputs, None values, boundary conditions?
     - Logic errors: Are there any obvious bugs or logical flaws?
@@ -63,7 +63,6 @@ DEFAULT_DIMENSION_WEIGHTS: dict[str, float] = {
 
 def get_evaluation_prompt(
     code: str,
-    requirements: str = "",
     context: str = "",
     language: str = "python",
     dimensions: list[str] | None = None,
@@ -72,8 +71,7 @@ def get_evaluation_prompt(
 
     Args:
         code: The code to evaluate
-        requirements: What the code should do
-        context: Additional context
+        context: Additional context about the code (from --context flag)
         language: Programming language
         dimensions: List of dimensions to evaluate (default: all)
 
@@ -90,7 +88,6 @@ def get_evaluation_prompt(
 
     dimensions_text = "\n\n".join(dimension_sections)
 
-    requirements_text = f"\n**Requirements:** {requirements}" if requirements else ""
     context_text = f"\n**Context:** {context}" if context else ""
 
     prompt = f"""You are an expert code reviewer specializing in {language} code quality.
@@ -105,7 +102,7 @@ Your task is to evaluate the provided code thoroughly and provide constructive f
 ```{language}
 {code}
 ```
-{requirements_text}{context_text}
+{context_text}
 
 ## Instructions
 
@@ -142,7 +139,6 @@ A score below 5 indicates significant issues."""
 def get_refinement_prompt(
     code: str,
     feedback: str,
-    requirements: str = "",
     context: str = "",
 ) -> str:
     """Generate the refinement prompt for the LLM.
@@ -150,13 +146,11 @@ def get_refinement_prompt(
     Args:
         code: The current code to improve
         feedback: Feedback from previous evaluation
-        requirements: What the code should do
-        context: Additional context
+        context: Additional context about the code (from --context flag)
 
     Returns:
         The formatted refinement prompt
     """
-    requirements_text = f"\n**Requirements:** {requirements}" if requirements else ""
     context_text = f"\n**Context:** {context}" if context else ""
 
     prompt = f"""You are an expert Python developer tasked with improving code based on feedback.
@@ -166,7 +160,7 @@ def get_refinement_prompt(
 ```python
 {code}
 ```
-{requirements_text}{context_text}
+{context_text}
 
 ## Feedback to Address
 

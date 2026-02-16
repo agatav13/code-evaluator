@@ -58,7 +58,7 @@ code-eval path/to/file.py
 # Evaluate folder
 code-eval src/
 
-# Add context/requirements for better evaluation
+# Add context for better evaluation
 code-eval --context "This is a CLI tool for processing user data"
 ```
 
