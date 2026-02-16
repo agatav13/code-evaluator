@@ -1,5 +1,18 @@
 """Evaluation criteria and prompts for code quality assessment."""
 
+from __future__ import annotations
+
+import textwrap
+
+# Module public API
+__all__ = [
+    "DIMENSION_DESCRIPTIONS",
+    "DEFAULT_DIMENSION_WEIGHTS",
+    "get_evaluation_prompt",
+    "SYSTEM_PROMPTS",
+    "EVALUATION_PROMPT_TEMPLATE",
+]
+
 # Python-specific evaluation dimensions with descriptions
 DIMENSION_DESCRIPTIONS: dict[str, str] = {
     "correctness": """Does the code correctly implement the intended functionality?
@@ -60,38 +73,10 @@ DEFAULT_DIMENSION_WEIGHTS: dict[str, float] = {
     "maintainability": 0.15,
 }
 
-
-def get_evaluation_prompt(
-    code: str,
-    context: str = "",
-    language: str = "python",
-    dimensions: list[str] | None = None,
-) -> str:
-    """Generate the evaluation prompt for the LLM.
-
-    Args:
-        code: The code to evaluate
-        context: Additional context about the code (from --context flag)
-        language: Programming language
-        dimensions: List of dimensions to evaluate (default: all)
-
-    Returns:
-        The formatted evaluation prompt
-    """
-    if dimensions is None:
-        dimensions = list(DEFAULT_DIMENSION_WEIGHTS.keys())
-
-    dimension_sections = []
-    for dim in dimensions:
-        if dim in DIMENSION_DESCRIPTIONS:
-            dimension_sections.append(f"### {dim.title()}\n{DIMENSION_DESCRIPTIONS[dim]}")
-
-    dimensions_text = "\n\n".join(dimension_sections)
-
-    context_text = f"\n**Context:** {context}" if context else ""
-
-    prompt = f"""You are an expert code reviewer specializing in {language} code quality.
-Your task is to evaluate the provided code thoroughly and provide constructive feedback.
+# Evaluation prompt template
+EVALUATION_PROMPT_TEMPLATE = textwrap.dedent("""\
+    You are an expert code reviewer specializing in {language} code quality.
+    Your task is to evaluate the provided code thoroughly and provide constructive feedback.
 
 ## Evaluation Dimensions
 
@@ -113,7 +98,12 @@ Your task is to evaluate the provided code thoroughly and provide constructive f
 
 ## Response Format
 
-Respond ONLY with valid JSON in this exact format:
+CRITICAL: Respond ONLY with valid JSON. Ensure all strings are properly escaped:
+- Newlines must be \\n (not literal newlines)
+- Tabs must be \\t (not literal tabs)
+- Quotes must be \\" (not literal quotes)
+
+Use this exact format:
 
 {{
     "correctness": {{"score": 8.5, "feedback": "Specific feedback here"}},
@@ -131,62 +121,51 @@ Respond ONLY with valid JSON in this exact format:
 Be thorough but fair. A score of 10 means perfect code with no improvements needed.
 A score of 7-8 is good code with minor improvements suggested.
 A score of 5-6 is functional code with clear areas for improvement.
-A score below 5 indicates significant issues."""
-
-    return prompt
+A score below 5 indicates significant issues.""")
 
 
-def get_refinement_prompt(
+def get_evaluation_prompt(
     code: str,
-    feedback: str,
     context: str = "",
+    language: str = "python",
+    dimensions: list[str] | None = None,
 ) -> str:
-    """Generate the refinement prompt for the LLM.
+    """Generate the evaluation prompt for the LLM.
 
     Args:
-        code: The current code to improve
-        feedback: Feedback from previous evaluation
+        code: The code to evaluate
         context: Additional context about the code (from --context flag)
+        language: Programming language
+        dimensions: List of dimensions to evaluate (default: all)
 
     Returns:
-        The formatted refinement prompt
+        The formatted evaluation prompt
+
+    Raises:
+        ValueError: If an invalid dimension is requested
     """
+    if dimensions is None:
+        dimensions = list(DEFAULT_DIMENSION_WEIGHTS.keys())
+
+    # Validate dimensions
+    invalid_dims = [d for d in dimensions if d not in DIMENSION_DESCRIPTIONS]
+    if invalid_dims:
+        raise ValueError(f"Invalid dimensions: {invalid_dims}")
+
+    dimension_sections = []
+    for dim in dimensions:
+        if dim in DIMENSION_DESCRIPTIONS:
+            dimension_sections.append(f"### {dim.title()}\n{DIMENSION_DESCRIPTIONS[dim]}")
+
+    dimensions_text = "\n\n".join(dimension_sections)
     context_text = f"\n**Context:** {context}" if context else ""
 
-    prompt = f"""You are an expert Python developer tasked with improving code based on feedback.
-
-## Current Code
-
-```python
-{code}
-```
-{context_text}
-
-## Feedback to Address
-
-{feedback}
-
-## Instructions
-
-1. Address each piece of feedback in your improved code
-2. Maintain the same functionality - do not change the interface/behavior
-3. Follow PEP 8 style guidelines
-4. Add type hints where appropriate
-5. Include docstrings for functions/classes
-6. Handle edge cases and errors properly
-
-## Response Format
-
-Respond ONLY with valid JSON in this exact format:
-
-{{
-    "improved_code": "Complete improved code here",
-    "explanation": "Brief explanation of changes made"
-}}
-
-Return the full, complete improved code - not just snippets."""
-
-    return prompt
+    return EVALUATION_PROMPT_TEMPLATE.format(
+        language=language,
+        dimensions_text=dimensions_text,
+        code=code,
+        context_text=context_text,
+    )
 
 
 # System prompts for different use cases
@@ -194,11 +173,8 @@ SYSTEM_PROMPTS: dict[str, str] = {
     "evaluation": (
         "You are an expert code reviewer with deep knowledge of software engineering best "
         "practices, Python idioms, security considerations, and performance optimization. "
-        "Provide thorough, constructive, and actionable feedback to help improve code quality."
-    ),
-    "refinement": (
-        "You are an expert Python developer focused on writing clean, secure, performant, "
-        "and maintainable code. When improving code, prioritize correctness and security "
-        "while maintaining readability and following Python best practices."
+        "Provide thorough, constructive, and actionable feedback to help improve code quality. "
+        "Always respond with valid JSON only - no markdown formatting, no code blocks, no "
+        "explanations outside the JSON. Ensure all JSON strings are properly escaped."
     ),
 }

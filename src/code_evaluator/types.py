@@ -1,5 +1,7 @@
 """Type definitions for code evaluation results."""
 
+import math
+
 # Any is used for model_post_init which is part of Pydantic's API
 from collections.abc import Callable
 from typing import Any  # noqa: ANN401
@@ -37,37 +39,27 @@ class EvaluationResult(BaseModel):
     raw_response: str | None = Field(default=None, description="Raw LLM response for debugging")
 
     def get_dimension_score(self, dimension: str) -> float | None:
-        """Get the score for a specific dimension."""
+        """Get the score for a specific dimension.
+
+        Args:
+            dimension: Name of the dimension to retrieve (e.g., 'correctness')
+
+        Returns:
+            The dimension's score if found, otherwise None
+        """
         return self.dimensions.get(dimension)
 
     def get_lowest_dimensions(self, n: int = 3) -> list[tuple[str, float]]:
-        """Get the n lowest-scoring dimensions."""
+        """Get the n lowest-scoring dimensions.
+
+        Args:
+            n: Number of lowest dimensions to return (default: 3)
+
+        Returns:
+            List of (dimension_name, score) tuples, sorted ascending by score
+        """
         sorted_dims = sorted(self.dimensions.items(), key=lambda x: x[1])
         return sorted_dims[:n]
-
-
-class IterationHistory(BaseModel):
-    """Record of a single iteration in the refinement process."""
-
-    iteration: int = Field(ge=1, description="Iteration number (1-indexed)")
-    score: float = Field(ge=0.0, le=10.0, description="Score for this iteration")
-    code: str = Field(description="Code at this iteration")
-    feedback: str = Field(description="Feedback received")
-    timestamp: str = Field(default="", description="When this iteration occurred")
-
-
-class RefinementResult(BaseModel):
-    """Result of an iterative refinement process."""
-
-    final_code: str = Field(description="The improved code after refinement")
-    initial_score: float = Field(description="Starting score")
-    final_score: float = Field(description="Final score after refinement")
-    iterations: int = Field(description="Number of iterations performed")
-    history: list[IterationHistory] = Field(
-        default_factory=list, description="Full history of all iterations"
-    )
-    converged: bool = Field(description="Whether refinement converged to threshold")
-    feedback: str = Field(description="Summary of the refinement process")
 
 
 class EvaluationConfig(BaseModel):
@@ -80,7 +72,6 @@ class EvaluationConfig(BaseModel):
         default="ANTHROPIC_AUTH_TOKEN",
         description="Environment variable for API key",
     )
-    max_iterations: int = Field(default=5, ge=1, description="Maximum iterations for refinement")
     temperature: float = Field(
         default=0.3, ge=0.0, le=1.0, description="Temperature for generation"
     )
@@ -98,9 +89,13 @@ class EvaluationConfig(BaseModel):
     )
 
     def model_post_init(self, __context: Any) -> None:  # noqa: ANN401
-        """Validate dimension weights sum to 1.0."""
+        """Validate dimension weights sum to 1.0.
+
+        Raises:
+            ValueError: If dimension weights don't sum to approximately 1.0
+        """
         total = sum(self.dimension_weights.values())
-        if not (0.99 <= total <= 1.01):  # Allow small floating point errors
+        if not math.isclose(total, 1.0, rel_tol=1e-2):
             raise ValueError(f"Dimension weights must sum to 1.0, got {total}")
 
 

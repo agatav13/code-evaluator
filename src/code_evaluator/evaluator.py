@@ -2,7 +2,8 @@
 
 import json
 import os
-from datetime import datetime
+import re
+import sys
 from pathlib import Path
 from typing import Any, cast
 
@@ -13,24 +14,34 @@ from code_evaluator.criteria import (
     DEFAULT_DIMENSION_WEIGHTS,
     SYSTEM_PROMPTS,
     get_evaluation_prompt,
-    get_refinement_prompt,
 )
 from code_evaluator.types import (
     DimensionScore,
     EvaluationConfig,
     EvaluationResult,
-    IterationHistory,
     ProgressCallback,
-    RefinementResult,
 )
 
+
 # Load .env file from project root
-_project_root = Path(__file__).parent.parent.parent
-dotenv.load_dotenv(_project_root / ".env")
+def _load_env_file() -> None:
+    """Load .env file from project root.
+
+    This function is called at module import time to load environment variables.
+    """
+    _project_root = Path(__file__).parent.parent.parent
+    dotenv.load_dotenv(_project_root / ".env")
+
+
+_load_env_file()
+
+
+# Pre-compiled regex patterns for fallback parsing
+_SCORE_PATTERN = re.compile(r'"(?P<dim>[^"]+)"\s*:\s*{\s*"score"\s*:\s*(?P<score>[\d.]+)')
 
 
 class CodeEvaluator:
-    """Main class for evaluating and refining code."""
+    """Main class for evaluating code."""
 
     def __init__(
         self,
@@ -79,6 +90,11 @@ class CodeEvaluator:
 
             client_kwargs: dict[str, Any] = {"api_key": api_key}
             if self.config.api_base:
+                # Warn if using non-HTTPS URL for potential security risk
+                if not self.config.api_base.startswith("https://"):
+                    sys.stderr.write(
+                        f"Warning: Using non-HTTPS API base URL: {self.config.api_base}\n"
+                    )
                 client_kwargs["base_url"] = self.config.api_base
 
             self._client = Anthropic(**client_kwargs)
@@ -116,7 +132,7 @@ class CodeEvaluator:
         self._emit_progress(f"Calling LLM for evaluation{label_msg}...")
         response = self.client.messages.create(
             model=self.config.model,
-            max_tokens=8192,
+            max_tokens=16384,
             temperature=self.config.temperature,
             system=self._system_prompt,
             messages=[{"role": "user", "content": prompt}],
@@ -180,42 +196,91 @@ class CodeEvaluator:
         if "```json" in response:
             start = response.find("```json") + 7
             end = response.find("```", start)
-            response = response[start:end].strip()
+            if end > start:
+                response = response[start:end].strip()
         elif "```" in response:
             start = response.find("```") + 3
             end = response.find("```", start)
-            response = response[start:end].strip()
+            if end > start:
+                response = response[start:end].strip()
 
-        try:
-            return json.loads(response)
-        except json.JSONDecodeError as e:
-            # Try to fix common LLM JSON issues: unescaped newlines in strings
+        # Try multiple parsing strategies
+        parsing_attempts = [
+            ("Direct parse", lambda: json.loads(response)),
+            ("Fix newlines then parse", lambda: json.loads(self._fix_json_newlines(response))),
+            ("Try parsing from { to last }", lambda: self._extract_partial_json(response)),
+        ]
+
+        last_error = None
+        for attempt_name, attempt_func in parsing_attempts:
             try:
-                fixed = self._fix_json_newlines(response)
-                return json.loads(fixed)
-            except Exception:
-                pass
+                return attempt_func()
+            except Exception as e:
+                last_error = e
+                continue
 
-            # Print the raw response for debugging
-            import sys
+        # All attempts failed - print debug info and return fallback
+        print("[DEBUG] JSON parsing failed after all attempts", file=sys.stderr)
+        print(f"[DEBUG] Last error: {last_error}", file=sys.stderr)
+        print("[DEBUG] Raw response preview (first 500 chars):", file=sys.stderr)
+        print(original_response[:500], file=sys.stderr)
 
-            print(f"[DEBUG] JSON parsing failed: {e}", file=sys.stderr)
-            print("[DEBUG] Raw response preview (first 500 chars):", file=sys.stderr)
-            print(original_response[:500], file=sys.stderr)
-            # Fallback: try to parse scores manually
-            result: dict[str, Any] = {
-                "overall_feedback": f"Failed to parse response properly: {e}",
-                "suggestions": [],
-            }
-            for dim in dimensions:
-                result[dim] = {"score": 5.0, "feedback": "Could not parse feedback"}
-            return result
+        # Fallback: try to parse scores manually using regex
+        result = self._fallback_parse(original_response, dimensions)
+        return result
+
+    def _extract_partial_json(self, response: str) -> dict[str, Any]:
+        """Try to extract a complete JSON object from a potentially truncated response.
+
+        Args:
+            response: Potentially truncated JSON string
+
+        Returns:
+            Parsed dictionary
+        """
+        # Find the first { and last }
+        start = response.find("{")
+        end = response.rfind("}")
+
+        if start != -1 and end != -1 and end > start:
+            partial = response[start : end + 1]
+            fixed = self._fix_json_newlines(partial)
+            return json.loads(fixed)
+
+        raise ValueError("Could not find valid JSON boundaries")
+
+    def _fallback_parse(self, response: str, dimensions: list[str]) -> dict[str, Any]:
+        """Fallback parsing using regex to extract scores.
+
+        Args:
+            response: Raw response text
+            dimensions: Expected dimension names
+
+        Returns:
+            Parsed dictionary with extracted data
+        """
+        result: dict[str, Any] = {
+            "overall_feedback": "Response parsing failed, using fallback extraction",
+            "suggestions": [],
+        }
+
+        # Try to extract scores using pre-compiled regex
+        for dim in dimensions:
+            # Look for patterns like "correctness": { "score": 8.5, ...
+            match = _SCORE_PATTERN.search(response)
+            if match:
+                score = float(match.group("score"))
+                result[dim] = {"score": score, "feedback": "Extracted via fallback"}
+            else:
+                result[dim] = {"score": 5.0, "feedback": "Could not extract score"}
+
+        return result
 
     def _fix_json_newlines(self, json_str: str) -> str:
         """Fix unescaped newlines in JSON string values.
 
         LLMs often generate JSON with literal newlines in string values.
-        This attempts to fix that by finding string values and escaping newlines.
+        This attempts to fix that using multiple strategies.
 
         Args:
             json_str: Potentially malformed JSON string
@@ -223,253 +288,69 @@ class CodeEvaluator:
         Returns:
             Fixed JSON string
         """
-        result = []
+        # Character-by-character approach (most robust)
+        result_parts = []
         i = 0
         in_string = False
+        escape_next = False
 
         while i < len(json_str):
             char = json_str[i]
 
-            # Check for unescaped quote (start or end of string)
-            if char == '"':
-                # Check if it's escaped
-                is_escaped = False
-                j = i - 1
-                while j >= 0 and json_str[j] == "\\":
-                    is_escaped = not is_escaped
-                    j -= 1
-
-                if not is_escaped:
-                    in_string = not in_string
-                result.append(char)
-
+            if escape_next:
+                # Previous char was backslash, this char is escaped
+                result_parts.append(char)
+                escape_next = False
+            elif char == "\\":
+                # Start of escape sequence
+                result_parts.append(char)
+                escape_next = True
+            elif char == '"':
+                # Toggle string state
+                in_string = not in_string
+                result_parts.append(char)
             elif in_string:
-                # Inside a string value
+                # Inside a string value - escape special characters
                 if char == "\n":
-                    result.append("\\n")
+                    result_parts.append("\\n")
                 elif char == "\t":
-                    result.append("\\t")
+                    result_parts.append("\\t")
                 elif char == "\r":
-                    # Skip carriage returns
+                    # Skip carriage returns entirely
                     pass
                 else:
-                    result.append(char)
+                    result_parts.append(char)
             else:
-                result.append(char)
+                # Outside strings - keep as is
+                result_parts.append(char)
 
             i += 1
 
-        return "".join(result)
+        fixed = "".join(result_parts)
 
-    def refine(
-        self,
-        initial_code: str,
-        context: str = "",
-        max_iterations: int | None = None,
-        file_label: str = "",
-    ) -> RefinementResult:
-        """Iteratively refine code until it meets the threshold or max iterations.
+        # Strategy 2: Try to fix truncated JSON by closing open structures
+        if not fixed.endswith("}"):
+            # Count open vs close braces and try to close them
+            open_braces = fixed.count("{") - fixed.count("}")
+            open_brackets = fixed.count("[") - fixed.count("]")
 
-        Args:
-            initial_code: Starting code to improve
-            context: Additional context about the code
-            max_iterations: Maximum refinement iterations
-            file_label: Optional label for the file being refined (for progress)
+            # Remove trailing incomplete string
+            last_quote = fixed.rfind('": "')
+            if last_quote != -1:
+                # Find where the value starts (after the quote and space)
+                value_start = last_quote + 4
+                # Check if there's an unclosed string
+                trailing = fixed[value_start:]
+                if '"' not in trailing:
+                    # String is unclosed, close it
+                    fixed = fixed[:value_start] + '"}'
 
-        Returns:
-            RefinementResult with final code and history
-        """
-        if max_iterations is None:
-            max_iterations = self.config.max_iterations
+            # Add closing braces/brackets
+            for _ in range(open_brackets):
+                if not fixed.endswith("]"):
+                    fixed += "]"
+            for _ in range(open_braces):
+                if not fixed.endswith("}"):
+                    fixed += "}"
 
-        current_code = initial_code
-        history: list[IterationHistory] = []
-        converged = False
-
-        label_msg = f" {file_label}" if file_label else ""
-        self._emit_progress(f"Starting refinement{label_msg} (max {max_iterations} iterations)...")
-
-        for iteration in range(1, max_iterations + 1):
-            self._emit_progress(f"Iteration {iteration}/{max_iterations}{label_msg}...")
-
-            # Evaluate current code
-            result = self.evaluate(code=current_code, context=context, file_label=file_label)
-
-            # Record this iteration
-            history.append(
-                IterationHistory(
-                    iteration=iteration,
-                    score=result.score,
-                    code=current_code,
-                    feedback=result.feedback,
-                    timestamp=datetime.now().isoformat(),
-                )
-            )
-
-            # Check if we've met the threshold
-            if result.passed:
-                self._emit_progress(f"✓ Passed threshold (score: {result.score:.1f}){label_msg}")
-                converged = True
-                break
-
-            self._emit_progress(f"Score: {result.score:.1f} - generating improved code...")
-
-            # Generate improved code
-            feedback_summary = self._build_feedback_summary(result)
-            current_code = self._generate_improved_code(
-                code=current_code,
-                feedback=feedback_summary,
-                context=context,
-                file_label=file_label,
-            )
-
-        if not converged:
-            self._emit_progress(f"Reached max iterations without passing threshold{label_msg}")
-
-        return RefinementResult(
-            final_code=current_code,
-            initial_score=history[0].score if history else 0.0,
-            final_score=history[-1].score if history else 0.0,
-            iterations=len(history),
-            history=history,
-            converged=converged,
-            feedback=self._build_refinement_summary(history),
-        )
-
-    def _build_feedback_summary(self, result: EvaluationResult) -> str:
-        """Build a feedback summary for refinement.
-
-        Args:
-            result: Evaluation result
-
-        Returns:
-            Formatted feedback string
-        """
-        parts = [f"**Overall Score:** {result.score}/10.0"]
-
-        for dim_detail in result.dimension_details:
-            if dim_detail.score < 8.0:  # Only include dimensions needing improvement
-                parts.append(
-                    f"\n**{dim_detail.name.title()}** ({dim_detail.score}/10): "
-                    f"{dim_detail.feedback}"
-                )
-
-        if result.suggestions:
-            parts.append("\n**Suggestions:**")
-            for i, suggestion in enumerate(result.suggestions, 1):
-                parts.append(f"  {i}. {suggestion}")
-
-        return "\n".join(parts)
-
-    def _build_refinement_summary(self, history: list[IterationHistory]) -> str:
-        """Build a summary of the refinement process.
-
-        Args:
-            history: Iteration history
-
-        Returns:
-            Summary string
-        """
-        if not history:
-            return "No iterations performed."
-
-        initial = history[0]
-        final = history[-1]
-
-        improvement = final.score - initial.score
-        direction = (
-            "improved" if improvement > 0 else "degraded" if improvement < 0 else "stayed the same"
-        )
-
-        return (
-            f"Code {direction} from {initial.score:.2f} to {final.score:.2f} "
-            f"({abs(improvement):.2f} points) over {len(history)} iteration(s)."
-        )
-
-    def _generate_improved_code(
-        self,
-        code: str,
-        feedback: str,
-        context: str = "",
-        file_label: str = "",
-    ) -> str:
-        """Generate an improved version of code based on feedback.
-
-        Args:
-            code: Current code
-            feedback: Feedback to address
-            context: Additional context about the code
-            file_label: Optional label for the file being refined (for progress)
-
-        Returns:
-            Improved code
-        """
-        prompt = get_refinement_prompt(
-            code=code,
-            feedback=feedback,
-            context=context,
-        )
-
-        label_msg = f" {file_label}" if file_label else ""
-        self._emit_progress(f"Calling LLM for code improvement{label_msg}...")
-        response = self.client.messages.create(
-            model=self.config.model,
-            max_tokens=8192,
-            temperature=self.config.temperature,
-            system=SYSTEM_PROMPTS["refinement"],
-            messages=[{"role": "user", "content": prompt}],
-        )
-
-        # Extract text from the response content blocks
-        raw_response = ""
-        for block in response.content:
-            if hasattr(block, "text"):
-                raw_response = block.text
-                break
-
-        if not raw_response:
-            raise ValueError("No text content found in response")
-
-        return self._parse_refinement_response(cast(str, raw_response), code)
-
-    def _parse_refinement_response(self, response: str, fallback_code: str) -> str:
-        """Parse the refinement response to extract improved code.
-
-        Args:
-            response: Raw LLM response
-            fallback_code: Code to return if parsing fails
-
-        Returns:
-            Improved code or fallback
-        """
-        response = response.strip()
-
-        # Try JSON format first
-        if "```json" in response:
-            start = response.find("```json") + 7
-            end = response.find("```", start)
-            json_str = response[start:end].strip()
-            try:
-                data = json.loads(json_str)
-                return data.get("improved_code", fallback_code)
-            except json.JSONDecodeError:
-                pass
-        elif "```" in response:
-            # Try to extract code from markdown block
-            start = response.find("```") + 3
-            end = response.find("```", start)
-            code_block = response[start:end].strip()
-
-            # Remove language identifier if present
-            if code_block.startswith("python") or code_block.startswith("Python"):
-                lines = code_block.split("\n", 1)
-                code_block = lines[1] if len(lines) > 1 else code_block
-
-            return code_block
-
-        # Last resort: try to parse JSON from the whole response
-        try:
-            data = json.loads(response)
-            return data.get("improved_code", fallback_code)
-        except json.JSONDecodeError:
-            return fallback_code
+        return fixed
