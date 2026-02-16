@@ -1,9 +1,13 @@
 """Type definitions for code evaluation results."""
 
 # Any is used for model_post_init which is part of Pydantic's API
+from collections.abc import Callable
 from typing import Any  # noqa: ANN401
 
 from pydantic import BaseModel, Field
+
+# Callback type for progress updates during evaluation
+ProgressCallback = Callable[[str], None]
 
 
 class DimensionScore(BaseModel):

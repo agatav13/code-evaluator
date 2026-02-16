@@ -6,7 +6,14 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.progress import Progress, SpinnerColumn, TextColumn
+from rich.progress import (
+    BarColumn,
+    Progress,
+    SpinnerColumn,
+    TaskProgressColumn,
+    TextColumn,
+)
+from rich.status import Status
 from rich.table import Table
 
 from code_evaluator.config import load_config
@@ -14,6 +21,43 @@ from code_evaluator.evaluator import CodeEvaluator
 from code_evaluator.types import EvaluationConfig, EvaluationResult
 
 console = Console()
+
+
+class ProgressHandler:
+    """Handler for displaying progress updates."""
+
+    def __init__(self, show_spinner: bool = True) -> None:
+        """Initialize the progress handler.
+
+        Args:
+            show_spinner: Whether to show a spinner for status updates
+        """
+        self.show_spinner = show_spinner
+        self._status: Status | None = None
+        self._current_message = ""
+
+    def update(self, message: str) -> None:
+        """Update the progress message.
+
+        Args:
+            message: New progress message to display
+        """
+        self._current_message = message
+        if self.show_spinner:
+            if self._status is None:
+                self._status = Status(message, console=console)
+                self._status.start()
+            else:
+                self._status.update(message)
+        else:
+            console.print(f"[dim]{message}[/dim]")
+
+    def stop(self) -> None:
+        """Stop the progress display."""
+        if self._status:
+            self._status.stop()
+            self._status = None
+
 
 # Directories to skip when scanning
 EXCLUDE_DIRS = {
@@ -101,17 +145,28 @@ def evaluate_path(
         console.print(f"[red]Error: Path not found: {path}[/red]")
         return 1
 
-    evaluator = CodeEvaluator(config=config)
+    # Progress handler for single file operations
+    progress = ProgressHandler()
+
+    def progress_callback(message: str) -> None:
+        """Callback for progress updates from evaluator."""
+        progress.update(message)
+
+    evaluator = CodeEvaluator(config=config, progress_callback=progress_callback)
 
     # Single file
     if path.is_file():
+        file_label = path.name
         code = path.read_text()
         if refine:
             result = evaluator.refine(
                 initial_code=code,
                 context=context,
                 max_iterations=max_iterations,
+                file_label=file_label,
             )
+
+            progress.stop()
 
             # Write improved code back to file
             path.write_text(result.final_code)
@@ -129,7 +184,8 @@ def evaluate_path(
             )
             return 0 if result.converged else 1
         else:
-            result = evaluator.evaluate(code=code, context=context)
+            result = evaluator.evaluate(code=code, context=context, file_label=file_label)
+            progress.stop()
             print_result(result)
             return 0 if result.passed else 1
 
@@ -147,26 +203,39 @@ def evaluate_path(
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
             console=console,
-        ) as progress:
-            task = progress.add_task("Refining files...", total=len(code_files))
+        ) as progress_bar:
+            task = progress_bar.add_task("Refining files...", total=len(code_files))
 
             for file_path in code_files:
+                rel_path = str(file_path.relative_to(path))
+                progress_bar.update(task, description=f"Refining [cyan]{rel_path}[/cyan]...")
+
                 try:
                     code = file_path.read_text()
+
+                    def file_progress_callback(message: str) -> None:
+                        """Callback showing file-specific progress."""
+                        progress_bar.update(task, description=f"[cyan]{rel_path}[/cyan]: {message}")
+
+                    evaluator.set_progress_callback(file_progress_callback)
+
                     result = evaluator.refine(
                         initial_code=code,
                         context=context,
                         max_iterations=max_iterations,
+                        file_label=rel_path,
                     )
                     # Write improved code back to file
                     file_path.write_text(result.final_code)
                     results.append((file_path, result))
                 except Exception as e:
-                    console.print(f"[red]Error refining {file_path}: {e}[/red]")
+                    console.print(f"\n[red]Error refining {file_path}: {e}[/red]")
                     results.append((file_path, None))
 
-                progress.update(task, advance=1)
+                progress_bar.update(task, advance=1)
 
         # Summary
         console.print("\n")
@@ -197,23 +266,36 @@ def evaluate_path(
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
             console=console,
-        ) as progress:
-            task = progress.add_task("Evaluating files...", total=len(code_files))
+        ) as progress_bar:
+            task = progress_bar.add_task("Evaluating files...", total=len(code_files))
 
             for file_path in code_files:
+                rel_path = str(file_path.relative_to(path))
+                progress_bar.update(task, description=f"Evaluating [cyan]{rel_path}[/cyan]...")
+
                 try:
                     code = file_path.read_text()
+
+                    def file_progress_callback(message: str) -> None:
+                        """Callback showing file-specific progress."""
+                        progress_bar.update(task, description=f"[cyan]{rel_path}[/cyan]: {message}")
+
+                    evaluator.set_progress_callback(file_progress_callback)
+
                     result = evaluator.evaluate(
                         code=code,
                         context=context,
+                        file_label=rel_path,
                     )
                     results.append((file_path, result))
                 except Exception as e:
-                    console.print(f"[red]Error evaluating {file_path}: {e}[/red]")
+                    console.print(f"\n[red]Error evaluating {file_path}: {e}[/red]")
                     results.append((file_path, None))
 
-                progress.update(task, advance=1)
+                progress_bar.update(task, advance=1)
 
         # Summary
         console.print("\n")

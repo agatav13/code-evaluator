@@ -4,9 +4,7 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
-
-# Any and cast are used for type annotations
-from typing import Any, cast  # noqa: ANN401
+from typing import Any, cast
 
 import dotenv
 from anthropic import Anthropic
@@ -22,6 +20,7 @@ from code_evaluator.types import (
     EvaluationConfig,
     EvaluationResult,
     IterationHistory,
+    ProgressCallback,
     RefinementResult,
 )
 
@@ -37,16 +36,36 @@ class CodeEvaluator:
         self,
         config: EvaluationConfig | None = None,
         client: Anthropic | None = None,
+        progress_callback: ProgressCallback | None = None,
     ) -> None:
         """Initialize the code evaluator.
 
         Args:
             config: Evaluation configuration
             client: Anthropic client (created from config if not provided)
+            progress_callback: Optional callback for progress updates
         """
         self.config = config or EvaluationConfig()
         self._client = client
         self._system_prompt = SYSTEM_PROMPTS["evaluation"]
+        self._progress_callback = progress_callback
+
+    def _emit_progress(self, message: str) -> None:
+        """Emit a progress update if a callback is registered.
+
+        Args:
+            message: Progress message to emit
+        """
+        if self._progress_callback:
+            self._progress_callback(message)
+
+    def set_progress_callback(self, callback: ProgressCallback | None) -> None:
+        """Set or update the progress callback.
+
+        Args:
+            callback: New callback function, or None to disable
+        """
+        self._progress_callback = callback
 
     @property
     def client(self) -> Anthropic:
@@ -66,12 +85,18 @@ class CodeEvaluator:
 
         return self._client
 
-    def evaluate(self, code: str, context: str = "") -> EvaluationResult:
+    def evaluate(
+        self,
+        code: str,
+        context: str = "",
+        file_label: str = "",
+    ) -> EvaluationResult:
         """Evaluate a piece of code.
 
         Args:
             code: The code to evaluate
             context: Additional context about the code
+            file_label: Optional label for the file being evaluated (for progress)
 
         Returns:
             EvaluationResult with scores and feedback
@@ -87,6 +112,8 @@ class CodeEvaluator:
         )
 
         # Call the LLM
+        label_msg = f" {file_label}" if file_label else ""
+        self._emit_progress(f"Calling LLM for evaluation{label_msg}...")
         response = self.client.messages.create(
             model=self.config.model,
             max_tokens=8192,
@@ -94,6 +121,8 @@ class CodeEvaluator:
             system=self._system_prompt,
             messages=[{"role": "user", "content": prompt}],
         )
+
+        self._emit_progress("Parsing evaluation response...")
 
         # Extract text from the response content blocks
         raw_response = ""
@@ -237,6 +266,7 @@ class CodeEvaluator:
         initial_code: str,
         context: str = "",
         max_iterations: int | None = None,
+        file_label: str = "",
     ) -> RefinementResult:
         """Iteratively refine code until it meets the threshold or max iterations.
 
@@ -244,6 +274,7 @@ class CodeEvaluator:
             initial_code: Starting code to improve
             context: Additional context about the code
             max_iterations: Maximum refinement iterations
+            file_label: Optional label for the file being refined (for progress)
 
         Returns:
             RefinementResult with final code and history
@@ -255,9 +286,14 @@ class CodeEvaluator:
         history: list[IterationHistory] = []
         converged = False
 
+        label_msg = f" {file_label}" if file_label else ""
+        self._emit_progress(f"Starting refinement{label_msg} (max {max_iterations} iterations)...")
+
         for iteration in range(1, max_iterations + 1):
+            self._emit_progress(f"Iteration {iteration}/{max_iterations}{label_msg}...")
+
             # Evaluate current code
-            result = self.evaluate(code=current_code, context=context)
+            result = self.evaluate(code=current_code, context=context, file_label=file_label)
 
             # Record this iteration
             history.append(
@@ -272,8 +308,11 @@ class CodeEvaluator:
 
             # Check if we've met the threshold
             if result.passed:
+                self._emit_progress(f"✓ Passed threshold (score: {result.score:.1f}){label_msg}")
                 converged = True
                 break
+
+            self._emit_progress(f"Score: {result.score:.1f} - generating improved code...")
 
             # Generate improved code
             feedback_summary = self._build_feedback_summary(result)
@@ -281,7 +320,11 @@ class CodeEvaluator:
                 code=current_code,
                 feedback=feedback_summary,
                 context=context,
+                file_label=file_label,
             )
+
+        if not converged:
+            self._emit_progress(f"Reached max iterations without passing threshold{label_msg}")
 
         return RefinementResult(
             final_code=current_code,
@@ -348,6 +391,7 @@ class CodeEvaluator:
         code: str,
         feedback: str,
         context: str = "",
+        file_label: str = "",
     ) -> str:
         """Generate an improved version of code based on feedback.
 
@@ -355,6 +399,7 @@ class CodeEvaluator:
             code: Current code
             feedback: Feedback to address
             context: Additional context about the code
+            file_label: Optional label for the file being refined (for progress)
 
         Returns:
             Improved code
@@ -365,6 +410,8 @@ class CodeEvaluator:
             context=context,
         )
 
+        label_msg = f" {file_label}" if file_label else ""
+        self._emit_progress(f"Calling LLM for code improvement{label_msg}...")
         response = self.client.messages.create(
             model=self.config.model,
             max_tokens=8192,
