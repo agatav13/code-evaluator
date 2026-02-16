@@ -1,16 +1,17 @@
 # Code Evaluator
 
-> A CLI tool for evaluating code quality across entire repositories using LLMs.
+> A CLI tool for evaluating code quality using LLMs.
 
-Evaluates code across multiple dimensions: correctness, style, security, performance, and maintainability.
+Evaluates code across multiple dimensions: correctness, style, security, performance, and maintainability. Provides an iterative refinement process that improves code through AI-driven feedback loops.
 
 ## Features
 
-- **Repository-wide Evaluation**: Scan and evaluate all code files in a directory
+- **Repository-wide Evaluation**: Scan and evaluate all Python files in a directory
+- **Iterative Refinement**: Automatically improve code through AI feedback loops
 - **Multi-dimensional Scoring**: Correctness, style, security, performance, maintainability
 - **Configurable Thresholds**: Set passing scores for your quality standards
 - **Detailed Feedback**: Get specific suggestions for improvement per file
-- **JSON Output**: Export results for CI/CD integration
+- **Summary Statistics**: See average scores and pass/fail counts across your codebase
 
 ## Installation
 
@@ -45,27 +46,20 @@ cp .env.example .env
 
 ## Quick Start
 
-### Evaluate a Repository
+### Evaluate Code
 
 ```bash
 # Evaluate current directory (all .py files)
-code-eval repo
+code-eval
 
-# Evaluate specific directory
-code-eval repo /path/to/project
+# Evaluate single file
+code-eval path/to/file.py
 
-# With requirements context
-code-eval repo -r "REST API server with authentication"
+# Evaluate folder
+code-eval src/
 
-# JSON output for CI/CD
-code-eval repo --json > results.json
-```
-
-### Evaluate a Single File
-
-```bash
-code-eval evaluate -f my_script.py
-code-eval evaluate -f my_script.py -r "Parse CSV files"
+# Add context/requirements for better evaluation
+code-eval --context "This is a CLI tool for processing user data"
 ```
 
 ### Refine Code (Iterative Improvement)
@@ -77,50 +71,29 @@ code-eval refine -f my_script.py --max-iterations 3
 
 ## CLI Reference
 
-### `code-eval repo [directory]`
+### `code-eval [path]`
 
-Evaluate all code files in a directory.
-
-| Option | Description |
-|--------|-------------|
-| `directory` | Path to evaluate (default: `.`) |
-| `-r, --requirements` | Requirements context |
-| `--context` | Additional context |
-| `--json` | Output as JSON |
-
-### `code-eval evaluate -f <file>`
-
-Evaluate a single file.
+Evaluate a file or directory.
 
 | Option | Description |
 |--------|-------------|
-| `-f, --file` | File to evaluate |
-| `-c, --code` | Code as string |
-| `-r, --requirements` | Requirements context |
-| `--context` | Additional context |
-| `--json` | Output as JSON |
-
-### `code-eval refine -f <file>`
-
-Iteratively refine code until threshold is met.
-
-| Option | Description |
-|--------|-------------|
-| `-f, --file` | File to refine |
-| `-c, --code` | Code as string |
-| `-r, --requirements` | Requirements context |
-| `--max-iterations` | Max iterations (default: 5) |
-| `--json` | Output as JSON |
+| `path` | File or directory to evaluate (default: current directory) |
+| `-c, --context` | Additional context, requirements, or constraints |
+| `--refine` | Iteratively refine code instead of just evaluating |
+| `--max-iterations` | Maximum refinement iterations (default: 5) |
+| `--model` | Model to use (default: from config or glm-4.7) |
+| `--threshold` | Passing score threshold (default: from config or 7.0) |
+| `--api-base` | Custom API base URL |
 
 ## Evaluation Dimensions
 
 | Dimension | Weight | Description |
 |-----------|--------|-------------|
-| Correctness | 30% | Functional correctness, edge cases |
-| Security | 25% | SQL injection, command injection, etc. |
-| Style | 15% | PEP 8 compliance, formatting |
-| Performance | 15% | Algorithmic efficiency |
-| Maintainability | 15% | Type hints, documentation |
+| correctness | 30% | Functional correctness, edge cases |
+| security | 25% | SQL injection, command injection, etc. |
+| style | 15% | PEP 8 compliance, formatting |
+| performance | 15% | Algorithmic efficiency |
+| maintainability | 15% | Type hints, documentation |
 
 ## Configuration
 
