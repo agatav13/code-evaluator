@@ -87,6 +87,9 @@ code-eval --threshold 8.5
 
 # JSON output for CI/CD
 code-eval --json
+
+# Verbose output (shows detailed feedback for all files)
+code-eval --verbose
 ```
 
 ## CLI Reference
@@ -101,6 +104,7 @@ Evaluate a file or directory.
 | `-c, --context` | Additional context, requirements, or constraints |
 | `--threshold` | Passing score threshold (default: from config or 8.0) |
 | `--json` | Output results in JSON format (useful for CI/CD and agents) |
+| `-v, --verbose` | Show detailed feedback for all files, including dimension scores |
 
 ## Evaluation Dimensions
 
@@ -133,3 +137,46 @@ evaluation:
     performance: 0.15
     maintainability: 0.15
 ```
+
+## Development
+
+### Running Tests
+
+```bash
+pytest
+```
+
+### Code Quality
+
+```bash
+# Format and lint
+ruff check src/ --fix
+ruff format src/
+
+# Type check
+ty check .
+```
+
+### Project Structure
+
+```
+code-evaluator/
+├── src/code_evaluator/
+│   ├── __init__.py       # Package initialization
+│   ├── evaluator.py      # Core evaluation logic (CodeEvaluator class)
+│   ├── types.py          # Pydantic models (EvaluationResult, EvaluationConfig, etc.)
+│   ├── criteria.py       # Evaluation dimensions and scoring prompts
+│   ├── config.py         # Configuration loading from config.yaml
+│   └── cli.py            # Command-line interface (code-eval command)
+├── tests/                # Test suite (80+ tests)
+├── config.yaml           # Default configuration
+└── pyproject.toml        # Project metadata and dependencies
+```
+
+## Contributing
+
+Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+## License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
