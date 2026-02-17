@@ -35,10 +35,10 @@ jobs:
           uv pip install --system -e ".[dev]"
 
       - name: Run ruff format
-        run: ruff format src/ tests/
+        run: uv run ruff format src/ tests/
 
       - name: Run ruff check --fix
-        run: ruff check src/ tests/ --fix
+        run: uv run ruff check src/ tests/ --fix
 
       - name: Commit and push auto-fixes
         run: |
@@ -49,10 +49,10 @@ jobs:
         continue-on-error: true
 
       - name: Run type checking (ty)
-        run: ty check .
+        run: uv run ty check .
 
       - name: Run tests
-        run: pytest -v
+        run: uv run pytest -v
 
   pr-check:
     if: github.event_name == 'pull_request'
@@ -75,13 +75,13 @@ jobs:
           uv pip install --system -e ".[dev]"
 
       - name: Verify ruff format
-        run: ruff format --check src/ tests/
+        run: uv run ruff format --check src/ tests/
 
       - name: Verify ruff check
-        run: ruff check src/ tests/
+        run: uv run ruff check src/ tests/
 
       - name: Run type checking (ty)
-        run: ty check .
+        run: uv run ty check .
 
       - name: Run tests with coverage
-        run: pytest -v --cov=src/code_evaluator --cov-report=xml
+        run: uv run pytest -v --cov=src/code_evaluator --cov-report=xml
