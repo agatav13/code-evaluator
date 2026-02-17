@@ -98,8 +98,6 @@ def _normalize_yaml_config(yaml_config: dict) -> dict:
         eval_config = yaml_config["evaluation"]
         if "threshold" in eval_config:
             config_values["threshold"] = eval_config["threshold"]
-        if "max_iterations" in eval_config:
-            config_values["max_iterations"] = eval_config["max_iterations"]
         if "temperature" in eval_config:
             config_values["temperature"] = eval_config["temperature"]
         if "dimensions" in eval_config:
@@ -111,7 +109,6 @@ def _normalize_yaml_config(yaml_config: dict) -> dict:
 def load_config(
     *,
     threshold: float | None = None,
-    max_iterations: int | None = None,
 ) -> EvaluationConfig:
     """Load configuration from config.yaml file.
 
@@ -122,7 +119,6 @@ def load_config(
 
     Args:
         threshold: Override threshold from CLI
-        max_iterations: Override max iterations from CLI
 
     Returns:
         EvaluationConfig with all settings applied
@@ -147,8 +143,6 @@ def load_config(
     # Apply CLI overrides (highest priority)
     if threshold is not None:
         config_values["threshold"] = threshold
-    if max_iterations is not None:
-        config_values["max_iterations"] = max_iterations
 
     # Create config with merged values (Pydantic ignores extra fields)
     try:

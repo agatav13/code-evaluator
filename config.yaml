@@ -10,7 +10,6 @@ models:
 
 evaluation:
   threshold: 8.0
-  max_iterations: 5
   temperature: 0.3
 
   # Dimension weights (must sum to 1.0)

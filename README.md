@@ -1,17 +1,36 @@
 # Code Evaluator
 
+[![Python Version](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
+
 > A CLI tool for evaluating code quality using LLMs.
 
-Evaluates code across multiple dimensions: correctness, style, security, performance, and maintainability. Provides an iterative refinement process that improves code through AI-driven feedback loops.
+Evaluates code across multiple dimensions: correctness, style, security, performance, and maintainability. Provides detailed feedback and scoring to help improve code quality.
+
+## Motivation
+
+I built Code Evaluator to explore how Large Language Models can be leveraged for automated code review. As developers, we often write code that works but may have blind spots when it comes to security vulnerabilities, performance optimizations, or edge cases. This tool uses AI to provide comprehensive, multi-dimensional feedback that goes beyond what traditional linters offer.
+
+## Technical Highlights
+
+This project demonstrates experience with:
+
+- **Pydantic**: Type-safe data models with validation for configuration and results
+- **Rich CLI**: Beautiful terminal output with progress bars, tables, and formatted panels
+- **Anthropic API Integration**: Robust API client with fallback parsing for malformed LLM responses
+- **Modern Python**: Type hints throughout, Python 3.13+ features, async-ready design
+- **Testing**: Comprehensive test suite with 80+ tests using pytest and mocks
+- **Developer Experience**: CLI tool with proper argument parsing, error handling, and exit codes
 
 ## Features
 
 - **Repository-wide Evaluation**: Scan and evaluate all Python files in a directory
-- **Iterative Refinement**: Automatically improve code through AI feedback loops
 - **Multi-dimensional Scoring**: Correctness, style, security, performance, maintainability
 - **Configurable Thresholds**: Set passing scores for your quality standards
 - **Detailed Feedback**: Get specific suggestions for improvement per file
 - **Summary Statistics**: See average scores and pass/fail counts across your codebase
+- **JSON Output**: Export results for CI/CD integration or further processing
 
 ## Installation
 
@@ -20,20 +39,22 @@ Evaluates code across multiple dimensions: correctness, style, security, perform
 - Python 3.13+
 - API key from [z.ai](https://z.ai/) (or other Anthropic-compatible API)
 
-### Clone
+### Clone and Install
 
 ```bash
-# Clone the repository
-git clone <repo-url>
+# Clone (HTTPS)
+git clone https://github.com/agatav13/code-evaluator.git
 cd code-evaluator
 
-# Install
+# Or clone (SSH)
+git clone git@github.com:agatav13/code-evaluator.git
+cd code-evaluator
+
+# Install (requires uv or pip)
 uv pip install -e .
 ```
 
 ### Set Up API Key
-
-The tool uses [z.ai](https://z.ai/) (Anthropic-compatible API) for evaluation.
 
 ```bash
 # Copy the example environment file
@@ -60,22 +81,12 @@ code-eval src/
 
 # Add context for better evaluation
 code-eval --context "This is a CLI tool for processing user data"
-```
 
-### Refine Code (Iterative Improvement)
+# Use custom threshold
+code-eval --threshold 8.5
 
-```bash
-# Refine a single file
-code-eval file.py --refine
-
-# Refine all files in a directory
-code-eval src/ --refine
-
-# With max iterations for refinement
-code-eval file.py --refine --max-iterations 3
-
-# With context and custom threshold
-code-eval file.py --refine --context "API endpoint" --threshold 8.0
+# JSON output for CI/CD
+code-eval --json
 ```
 
 ## CLI Reference
@@ -88,9 +99,8 @@ Evaluate a file or directory.
 |--------|-------------|
 | `path` | File or directory to evaluate (default: current directory) |
 | `-c, --context` | Additional context, requirements, or constraints |
-| `--refine` | Iteratively refine code instead of just evaluating |
-| `--max-iterations` | Maximum refinement iterations (default: 5) |
 | `--threshold` | Passing score threshold (default: from config or 8.0) |
+| `--json` | Output results in JSON format (useful for CI/CD and agents) |
 
 ## Evaluation Dimensions
 
@@ -113,9 +123,9 @@ models:
 
 evaluation:
   threshold: 8.0        # Passing score
-  max_iterations: 5
   temperature: 0.3
 
+  # Dimension weights (must sum to 1.0)
   dimensions:
     correctness: 0.30
     style: 0.15
