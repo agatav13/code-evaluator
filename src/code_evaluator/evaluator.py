@@ -39,6 +39,9 @@ _load_env_file()
 # Pre-compiled regex patterns for fallback parsing
 _SCORE_PATTERN = re.compile(r'"(?P<dim>[^"]+)"\s*:\s*{\s*"score"\s*:\s*(?P<score>[\d.]+)')
 
+# Pattern to find score for a specific dimension
+_DIM_SCORE_PATTERN = r'"{dim}"\s*:\s*{{\s*"score"\s*:\s*(?P<score>[\d.]+)'
+
 
 class CodeEvaluator:
     """Main class for evaluating code."""
@@ -264,10 +267,11 @@ class CodeEvaluator:
             "suggestions": [],
         }
 
-        # Try to extract scores using pre-compiled regex
+        # Try to extract scores for each specific dimension
         for dim in dimensions:
-            # Look for patterns like "correctness": { "score": 8.5, ...
-            match = _SCORE_PATTERN.search(response)
+            # Build pattern to find score for this specific dimension
+            pattern = re.compile(_DIM_SCORE_PATTERN.format(dim=dim))
+            match = pattern.search(response)
             if match:
                 score = float(match.group("score"))
                 result[dim] = {"score": score, "feedback": "Extracted via fallback"}

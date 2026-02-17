@@ -341,3 +341,38 @@ class TestResponseParsing:
             (d.feedback for d in result.dimension_details if d.name == "correctness"), ""
         )
         assert "\n" in correctness_feedback
+
+    def test_fallback_parse_extracts_different_scores(self, sample_code: str) -> None:
+        """Test that fallback parsing extracts different scores per dimension."""
+        # Create a malformed response that will trigger fallback parsing
+        # but still has different scores for each dimension
+        malformed_response = """
+        Some text before
+        "correctness": {"score": 9.0, "feedback": "Great"},
+        "style": {"score": 6.0, "feedback": "Needs work"},
+        "security": {"score": 8.5, "feedback": "Good"},
+        "performance": {"score": 7.0, "feedback": "Okay"},
+        "maintainability": {"score": 7.5, "feedback": "Fair"},
+        "overall_feedback": "Test",
+        "suggestions": []
+        """
+
+        mock_response = MagicMock()
+        mock_response.content = [MagicMock(text=malformed_response)]
+
+        mock_client = MagicMock()
+        mock_client.messages.create = MagicMock(return_value=mock_response)
+
+        evaluator = CodeEvaluator(client=mock_client)
+        result = evaluator.evaluate(sample_code)
+
+        # Verify each dimension got a different score
+        scores = [d.score for d in result.dimension_details]
+        # Should have 5 different scores (approximately)
+        unique_scores = set(round(s, 1) for s in scores)
+        assert len(unique_scores) > 1, (
+            "All dimensions have the same score - fallback parsing failed"
+        )
+        # Check we got the expected scores
+        assert any(abs(s - 9.0) < 0.1 for s in scores), "Missing correctness score 9.0"
+        assert any(abs(s - 6.0) < 0.1 for s in scores), "Missing style score 6.0"

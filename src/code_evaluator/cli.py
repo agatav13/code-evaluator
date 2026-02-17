@@ -156,6 +156,8 @@ def _print_human_summary(
     path: Path,
     code_files: list[Path],
     results: list[tuple[Path, EvaluationResult | None]],
+    threshold: float,
+    verbose: bool = False,
 ) -> None:
     """Print human-readable evaluation summary.
 
@@ -163,6 +165,8 @@ def _print_human_summary(
         path: Root path for evaluation
         code_files: List of all evaluated files
         results: List of (file_path, result) tuples
+        threshold: The threshold used for evaluation
+        verbose: If True, show detailed feedback for all files
     """
     console.print("\n")
     console.print(Panel.fit("[bold]Evaluation Summary[/bold]"))
@@ -178,6 +182,7 @@ def _print_human_summary(
         table.add_column("Value", justify="right")
 
         table.add_row("Total Files", str(len(code_files)))
+        table.add_row("Threshold", f"{threshold:.1f}/10")
         table.add_row("Passed", f"[green]{passed}[/green]")
         table.add_row("Failed", f"[red]{failed}[/red]")
         table.add_row("Average Score", f"{avg_score:.1f}/10")
@@ -197,17 +202,37 @@ def _print_human_summary(
                 f"  {status} {rel_path} - [{score_color}]{result.score:.1f}/10[/{score_color}]"
             )
 
-    # Show full feedback for failed files
-    failed_results = [(f, r) for f, r in results if r and not r.passed]
-    if failed_results:
-        console.print("\n[bold]Failed Files Details:[/bold]\n")
-        for file_path, result in failed_results:
-            rel_path = file_path.relative_to(path)
-            console.print(f"[yellow]File: {rel_path}[/yellow]")
-            console.print(f"  Score: {result.score:.1f}/10")
-            if result.feedback:
-                console.print(f"  Feedback: {result.feedback}")
-            console.print()
+    # Show full feedback for failed files, or all files if verbose
+    if verbose:
+        detailed_results = [(f, r) for f, r in results if r]
+        console.print("\n[bold]Detailed Results:[/bold]\n")
+    else:
+        detailed_results = [(f, r) for f, r in results if r and not r.passed]
+        if detailed_results:
+            console.print("\n[bold]Failed Files Details:[/bold]\n")
+
+    for file_path, result in detailed_results:
+        rel_path = file_path.relative_to(path)
+        status_color = "green" if result.passed else "yellow"
+        console.print(f"[{status_color}]File: {rel_path}[/{status_color}]")
+        console.print(f"  Score: {result.score:.1f}/10")
+
+        # Show dimension scores
+        if result.dimensions:
+            console.print("  Dimensions:")
+            for dim, score in result.dimensions.items():
+                color = "green" if score >= 8 else "yellow" if score >= 6 else "red"
+                console.print(f"    [{color}]{dim}:[/] {score:.1f}/10")
+
+        if result.feedback:
+            console.print(f"  Feedback: {result.feedback}")
+
+        if result.suggestions:
+            console.print("  Suggestions:")
+            for suggestion in result.suggestions:
+                console.print(f"    • {suggestion}")
+
+        console.print()
 
 
 def evaluate_path(
@@ -215,6 +240,7 @@ def evaluate_path(
     context: str,
     config: EvaluationConfig,
     json_output: bool = False,
+    verbose: bool = False,
 ) -> int:
     """Evaluate a file or directory."""
     if not path.exists():
@@ -235,7 +261,9 @@ def evaluate_path(
             output = result_to_dict(path, result)
             print(json.dumps(output, indent=2))
         else:
-            print_result(result)
+            print_result(result, show_full=verbose)
+            if verbose:
+                console.print(f"\n[dim]Threshold: {config.threshold:.1f}/10[/dim]")
         return 0 if result.passed else 1
 
     # Directory
@@ -314,7 +342,7 @@ def evaluate_path(
     if json_output:
         _print_json_summary(code_files, results)
     else:
-        _print_human_summary(path, code_files, results)
+        _print_human_summary(path, code_files, results, threshold=config.threshold, verbose=verbose)
 
     return 0 if all(r.passed for _, r in results if r) else 1
 
@@ -348,6 +376,12 @@ def main() -> int:
         action="store_true",
         help="Output results in JSON format (useful for CI/CD and agents)",
     )
+    parser.add_argument(
+        "--verbose",
+        "-v",
+        action="store_true",
+        help="Show detailed feedback for all files, including dimension scores",
+    )
 
     args = parser.parse_args()
 
@@ -361,6 +395,7 @@ def main() -> int:
         context=args.context,
         config=config,
         json_output=args.json,
+        verbose=args.verbose,
     )
 
 
